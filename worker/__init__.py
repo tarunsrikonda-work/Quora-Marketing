@@ -1,0 +1,1 @@
+"""vQM local automation worker."""
