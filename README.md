@@ -1,137 +1,103 @@
-# vQM — Quora Marketing Engine
+# vQM — Quora Marketing Engine Architecture & Guide
 
-vQM is a local-first Quora research and answer-production workspace for the Smarketers Family Off Page Suite. It searches Quora with a real Chromium session, ranks accessible questions by view count, keeps five questions with at least 1,000 views, generates 300–500 word answer drafts, and stores the complete queue and URL history in SQLite.
+> **Smarketers Off-Page Suite** — Local-first hybrid application featuring a Next.js frontend paired with a Python FastAPI backend worker that automates Quora research via Playwright Python, ranks high-view questions, generates 300–500 word expert answer drafts, and enforces an operator review gate before publishing.
 
-The app deliberately keeps publishing, follows, and upvotes behind an operator review gate. It discovers relevant Space and answer URLs and stores them as review tasks, but it does not manufacture engagement or publish without a person confirming that an action is relevant and complies with Quora's current rules.
+---
 
-## Open-source foundations
+## 🏗️ System Architecture Overview
 
-This repository is built directly from the following free, open-source projects:
-
-- [Next.js Boilerplate](https://github.com/ixartz/Next-js-Boilerplate) — the original Git history and Next.js App Router foundation.
-- [shadcn/ui](https://github.com/shadcn-ui/ui) — locally owned accessible component source and design tokens.
-- [Playwright for Python](https://github.com/microsoft/playwright-python) — Chromium automation and DOM interaction.
-
-SQLite is part of Python's standard library; no cloud database or paid subscription is required.
-
-## Architecture
-
-- `src/app`: Next.js 16 App Router frontend and server-side API proxy routes.
-- `src/components`: branded dashboard and local shadcn-style UI components.
-- `worker/main.py`: FastAPI worker API and durable queue runner.
-- `worker/quora_automation.py`: Playwright search, DOM extraction, filtering, and ranking.
-- `worker/answer_generator.py`: deterministic expert-draft generator with contextual link placement and clearly labeled numerical examples.
-- `data/vqm.sqlite3`: campaigns, questions, events, URL history, and engagement-review tasks.
-
-The browser profile and SQLite database stay under `data/` and are ignored by Git.
-
-## Requirements
-
-- Node.js 20.9 or newer
-- Python 3.11 or newer
-- Git
-
-## Fresh installation
-
-Clone the requested frontend foundation and create a working branch:
-
-```powershell
-git clone https://github.com/ixartz/Next-js-Boilerplate.git vqm
-cd vqm
-git switch -c codex/vqm
+```mermaid
+flowchart TD
+    User([User Input: Keyword + Target URL]) --> NextUI[Next.js Dashboard UI - Port 3000]
+    NextUI -->|API Proxy: src/lib/worker-api.ts| NextAPI[Next.js API Proxy Routes]
+    NextAPI -->|HTTP REST localhost| FastWorker[Python FastAPI Worker - worker/main.py]
+    
+    subgraph FastAPI Background Lifespan
+        FastWorker --> InitDB[worker/database.py - Init SQLite]
+        FastWorker --> AsyncQueue[worker/pipeline.py - run_queue Loop]
+    end
+    
+    subgraph Playwright Scraper & Question Ranking
+        AsyncQueue --> Playwright[quora_automation.py - Playwright Python]
+        Playwright -->|Search Quora & Extract DOM| QuestionList[Raw Quora Question List]
+        QuestionList -->|Filter: Views >= 1000| FilterViews[Filter 1000+ View Questions]
+        FilterViews -->|Rank Top 5| RankedTop5[Top 5 High-Intent Questions]
+    end
+    
+    subgraph Expert Answer Generator
+        RankedTop5 --> Gen[answer_generator.py - generate_answer]
+        Gen -->|Structure 6 Paragraphs| Paragraphs[Draft Answer Construction]
+        Paragraphs -->|Inject Contextual Link| LinkInject[Inject target_url into Paragraph 4]
+        Paragraphs -->|Enforce 300-500 Word Bounds| BoundsCheck[Word Length Evaluator]
+    end
+    
+    BoundsCheck --> SaveSQLite[(SQLite Database vqm.sqlite3)]
+    SaveSQLite --> HumanGate[Human Operator Review Gate - Manual Publish]
 ```
 
-Copy this vQM implementation over that checkout, or use this repository directly. The shadcn source workflow used by this project can be reproduced with:
+---
 
-```powershell
-npx shadcn@latest init -d --base radix
+## 🔍 Process Architecture & Engine Internals
+
+### 1. Dual-Process Architecture
+- **Frontend (Port 3000)**: Next.js 16 App Router UI providing campaign tracking and review interface.
+- **Backend Worker**: Python FastAPI service running locally with strict CORS middleware allowing requests only from `http://localhost:3000`.
+- **FastAPI Lifespan Manager**: Starts an asynchronous background task `run_queue(stop_event)` upon launch and cleanly shuts down worker threads when SIGINT is received.
+
+### 2. Quora Playwright Automation (`worker/quora_automation.py`)
+- Launches Playwright Python in Chromium context.
+- Searches Quora for campaign keywords and parses DOM question cards.
+- Extracts question titles, target URLs, and view counts.
+- Filters out low-visibility questions (< 1,000 views) and selects the top 5 highest-view opportunities per keyword.
+
+### 3. Structured Answer Generation Engine (`worker/answer_generator.py`)
+`generate_answer()` builds a 6-paragraph educational answer based on proven copywriting frameworks:
+```python
+def generate_answer(*, question: str, keyword: str, target_url: str, views: int) -> str:
+    # Paragraph 1: Decision framework definition
+    # Paragraph 2: Baseline test calculation & 150% lift example
+    # Paragraph 3: Checklist & view count demand signal ({views:,} views)
+    # Paragraph 4: Worked example & contextual link placement ("the guide at {target_url}...")
+    # Paragraph 5: Review gate & quality standard
+    # Paragraph 6: ROI measurement model
 ```
+- **Word Count Enforcement**: Dynamically appends context if under 300 words, or truncates at 495 words if over 500 words.
 
-Install frontend packages:
+### 4. Operator Review Gate
+- **No Unsafe Auto-Posting**: All research data, question links, and answer drafts are persisted to SQLite (`data/vqm.sqlite3`) as review tasks.
+- Operators review, edit, and approve drafts within the Next.js dashboard before taking any publishing action.
 
-```powershell
-npm install
-```
+---
 
-Create and activate the Python environment:
+## 📊 Tech Stack
 
-```powershell
+- **Frontend**: Next.js 16 (App Router), React, TypeScript, Tailwind CSS
+- **Backend**: Python 3.11+, FastAPI, Uvicorn, Pydantic v2
+- **Automation**: Playwright Python (`playwright`)
+- **Database**: SQLite3 (`worker/database.py`)
+
+---
+
+## 🚀 Running Locally
+
+```bash
+# 1. Start Python Worker
+cd worker
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r worker\requirements.txt
-python -m playwright install chromium
-```
+source .venv/bin/activate  # or .venv\Scripts\activate on Windows
+pip install -r requirements.txt
+playwright install chromium
+uvicorn worker.main:app --reload --port 8000
 
-Initialize SQLite:
-
-```powershell
-python -m worker.init_db
-```
-
-The schema is created automatically on worker startup as well, so this command is safe to repeat.
-
-## Save an authenticated Quora session
-
-Public pages can be researched without signing in when Quora exposes them. For more consistent access, save a local authenticated browser profile:
-
-```powershell
-python -m worker.login
-```
-
-Sign in in the Chromium window, return to the terminal, and press Enter. Credentials are handled by Quora in the browser and are never stored in the vQM database. Do not commit the `data/` directory.
-
-## Run vQM
-
-Open two PowerShell terminals from the project directory.
-
-Terminal 1 — start the worker:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn worker.main:app --host 127.0.0.1 --port 8000
-```
-
-Terminal 2 — start the dashboard:
-
-```powershell
+# 2. Start Next.js Frontend (in root)
+npm install
 npm run dev
+
+# Open in browser
+http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Enter a primary keyword and an HTTP or HTTPS target URL, then select **Get Started**. The dashboard polls the durable queue every 2.5 seconds and restores the latest campaign from local storage after a refresh.
+---
 
-If the worker uses another address, copy `.env.example` to `.env.local` and update `VQM_WORKER_URL`.
-
-## Pipeline behavior
-
-1. The API validates the keyword and target URL.
-2. Playwright opens Quora search with the question filter and requests the “Most Viewed” control when it is present.
-3. The worker extracts standard `a[href]`, heading, and visible view-count DOM nodes, visits candidates at a rate-limited pace, and sorts results by parsed views.
-4. Only the top five accessible questions with at least 1,000 views continue.
-5. Each draft is constrained to 300–500 words. The target link is inserted after the answer has established context, never in the opening sentence.
-6. Each draft includes a visible demand signal plus two worked numerical examples. Illustrative numbers are explicitly identified as examples rather than presented as sourced benchmarks.
-7. Relevant Spaces are written to `engagement_tasks` with `review_required` status.
-8. Up to ten relevant answer permalinks are written to the same review queue. The operator decides whether following or upvoting is genuinely warranted.
-
-When fewer than five public questions meet the view threshold, the campaign fails clearly instead of inventing results. Refine the keyword or save an authenticated browser session and start a new campaign.
-
-## Validation
-
-Run backend unit tests:
-
-```powershell
-python -m unittest worker.test_worker
-```
-
-Run frontend type checking and the production build:
-
-```powershell
-npm run check:types
-npm run build-local
-```
-
-## Production notes
-
-vQM is designed for a trusted single-user machine. For a shared deployment, add authenticated access to both services, CSRF protection, per-user browser profiles, encrypted secret storage, a job supervisor, and HTTPS before exposing either port. Quora's page structure and platform rules can change; the worker fails closed when required public DOM data is unavailable.
-
-The generated drafts are review material, not claims of guaranteed performance. Verify facts, links, disclosure requirements, and platform policy before publishing.
+## 🌐 Part of Smarketers Off-Page Suite
+vQM is part of the Smarketers Off-Page Suite — open-source, local-first marketing applications designed for privacy, speed, and reliability without SaaS dependencies.
