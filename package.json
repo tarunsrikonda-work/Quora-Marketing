@@ -16,22 +16,22 @@
     "test:e2e": "node -e \"console.log('Browser verification is run against the local dev server')\""
   },
   "dependencies": {
-    "@radix-ui/react-slot": "1.2.3",
+    "@radix-ui/react-slot": "1.3.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
-    "lucide-react": "0.468.0",
-    "next": "16.3.1",
+    "lucide-react": "0.577.0",
+    "next": "16.3.2",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "sonner": "2.0.7",
-    "tailwind-merge": "3.4.0",
+    "sonner": "2.0.8",
+    "tailwind-merge": "3.6.0",
     "zod": "4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "22.14.1",
+    "@types/node": "22.20.1",
     "@types/react": "19.2.18",
-    "@types/react-dom": "19.2.3",
+    "@types/react-dom": "19.2.4",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3"
   },
