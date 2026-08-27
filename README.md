@@ -1,10 +1,53 @@
-# vQM — Quora Marketing Engine Architecture & Guide
+# vQM — Quora Marketing Engine Architecture & Strategy Guide
 
 > **Smarketers Off-Page Suite** — Local-first hybrid application featuring a Next.js frontend paired with a Python FastAPI backend worker that automates Quora research via Playwright Python, ranks high-view questions, generates 300–500 word expert answer drafts, and enforces an operator review gate before publishing.
 
 ---
 
-## 🏗️ System Architecture Overview
+## 🤖 Automation Matrix: Automated vs. Human Operator Boundaries
+
+To strictly comply with Quora's Spam & Moderation Policies and prevent shadowbans or account terminations, vQM enforces an **Operator Review Gate**:
+
+```
+┌─────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────────┐
+│ ⚡ 100% AUTOMATED BY vQM ENGINE                        │ 👤 HUMAN OPERATOR GATEWAY & REVIEW GATE                 │
+├─────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────┤
+│ • Playwright Python Quora keyword search & DOM scraping │ • Entering target brand URLs & primary campaign keywords│
+│ • View count parsing & filtering (>= 1,000 views)       │ • Reviewing generated 300–500 word answer drafts        │
+│ • Ranking top 5 high-intent question opportunities      │ • Fact-checking claims & adjusting brand voice          │
+│ • 6-paragraph structured answer generation              │ • Approving drafts at the Operator Review Gate          │
+│ • Contextual link placement ("the guide at {url}...")   │ • Manually submitting approved answers on Quora         │
+│ • Word length enforcement (300–500 words)               │ • Monitoring Quora answer upvotes, views, and CTR       │
+└─────────────────────────────────────────────────────────┴─────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🎯 Intricate Quora Marketing Strategy Playbook
+
+### 1. High-Intent Question Selection Criteria
+Quora answers rank on Google Page 1 for high-volume informational searches. Target questions must satisfy three criteria:
+- **View Count Threshold**: Minimum **1,000+ total views** (vQM filters below this automatically).
+- **Search Intent Alignment**: Focus on "How to", "Best tools for", or "What is the difference between" questions.
+- **Top 5 Ranking**: vQM ranks discovered questions by view count and selects the top 5 opportunities per campaign.
+
+### 2. The 6-Paragraph Answer Framework (`generate_answer`)
+`answer_generator.py` constructs answers using a proven conversion framework:
+1. **Paragraph 1 (Decision Framework)**: Frames the topic as a repeatable decision process rather than a single tactic.
+2. **Paragraph 2 (Baseline Test Calculation)**: Demonstrates technical authority with a worked baseline comparison (e.g. 150% lift model).
+3. **Paragraph 3 (Checklist & Demand Signal)**: References the question's view count as a validated demand signal.
+4. **Paragraph 4 (Contextual Link Placement)**: Solves the problem completely, then links to your resource as an optional deeper guide (*"the guide at {target_url} is the relevant next step"*).
+5. **Paragraph 5 (Review Gate Quality Standard)**: Reinforces factual verification standards.
+6. **Paragraph 6 (ROI & Measurement Model)**: Provides an illustrative traffic-to-lead calculation (e.g. 3,000 views → 60 visits → 6 leads).
+
+### 3. Link Safety & Anti-Shadowban Rules
+- **No Direct Homepage / Affiliate Links**: Always link to an educational pillar resource page.
+- **Provide 100% Value First**: The answer must be completely self-contained and valuable even if the reader never clicks the link.
+- **Zero Auto-Posting**: Auto-posting scripts trigger Quora's automated spam detection immediately. Human operator submission guarantees 100% safety.
+
+---
+
+## 🏗️ End-to-End System Architecture
 
 ```mermaid
 flowchart TD
@@ -37,35 +80,17 @@ flowchart TD
 
 ---
 
-## 🔍 Process Architecture & Engine Internals
+## 💻 Code Internals & Technical Deep Dive
 
 ### 1. Dual-Process Architecture
 - **Frontend (Port 3000)**: Next.js 16 App Router UI providing campaign tracking and review interface.
 - **Backend Worker**: Python FastAPI service running locally with strict CORS middleware allowing requests only from `http://localhost:3000`.
-- **FastAPI Lifespan Manager**: Starts an asynchronous background task `run_queue(stop_event)` upon launch and cleanly shuts down worker threads when SIGINT is received.
 
 ### 2. Quora Playwright Automation (`worker/quora_automation.py`)
-- Launches Playwright Python in Chromium context.
-- Searches Quora for campaign keywords and parses DOM question cards.
-- Extracts question titles, target URLs, and view counts.
-- Filters out low-visibility questions (< 1,000 views) and selects the top 5 highest-view opportunities per keyword.
+Parses Quora DOM cards for question titles, URLs, and view counts, selecting the top 5 opportunities with 1,000+ views.
 
-### 3. Structured Answer Generation Engine (`worker/answer_generator.py`)
-`generate_answer()` builds a 6-paragraph educational answer based on proven copywriting frameworks:
-```python
-def generate_answer(*, question: str, keyword: str, target_url: str, views: int) -> str:
-    # Paragraph 1: Decision framework definition
-    # Paragraph 2: Baseline test calculation & 150% lift example
-    # Paragraph 3: Checklist & view count demand signal ({views:,} views)
-    # Paragraph 4: Worked example & contextual link placement ("the guide at {target_url}...")
-    # Paragraph 5: Review gate & quality standard
-    # Paragraph 6: ROI measurement model
-```
-- **Word Count Enforcement**: Dynamically appends context if under 300 words, or truncates at 495 words if over 500 words.
-
-### 4. Operator Review Gate
-- **No Unsafe Auto-Posting**: All research data, question links, and answer drafts are persisted to SQLite (`data/vqm.sqlite3`) as review tasks.
-- Operators review, edit, and approve drafts within the Next.js dashboard before taking any publishing action.
+### 3. Structured Answer Generator (`worker/answer_generator.py`)
+Enforces 300–500 word bounds, injecting contextually formatted target URLs and formatted view counts.
 
 ---
 
